@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deepfake Audio Detector</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #0f0f0f 0%, #1a1a1a 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding-top: 20px;
+        }
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #00d4ff 0%, #0099ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .header p {
+            color: #b0b0b0;
+            font-size: 1rem;
+        }
+        .card {
+            background: linear-gradient(135deg, #1f1f1f 0%, #2a2a2a 100%);
+            border: 1px solid #333;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        .upload-area {
+            border: 2px dashed #00d4ff;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(0, 212, 255, 0.02);
+        }
+        .upload-area:hover {
+            border-color: #0099ff;
+            background: rgba(0, 212, 255, 0.05);
+        }
+        .upload-area.dragover {
+            border-color: #0099ff;
+            background: rgba(0, 212, 255, 0.1);
+        }
+        .upload-icon { font-size: 3rem; margin-bottom: 15px; }
+        .button {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099ff 100%);
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 10px;
+        }
+        .button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 212, 255, 0.4);
+        }
+        .button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .result-item {
+            background: rgba(0, 0, 0, 0.3);
+            border-left: 4px solid #00d4ff;
+            padding: 20px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            margin-top: 20px;
+        }
+        .result-item.fake {
+            border-left-color: #ff4444;
+        }
+        .result-item.real {
+            border-left-color: #44ff44;
+        }
+        .result-label {
+            font-size: 1.3rem;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        .label-fake { color: #ff4444; }
+        .label-real { color: #44ff44; }
+        .confidence-bar {
+            width: 100%;
+            height: 8px;
+            background: #333;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00d4ff 0%, #0099ff 100%);
+            border-radius: 4px;
+        }
+        .error {
+            background: rgba(255, 68, 68, 0.1);
+            border: 1px solid #ff4444;
+            color: #ff6666;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+        }
+        .spinner {
+            border: 3px solid #333;
+            border-top: 3px solid #00d4ff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        #root { width: 100%; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useRef } = React;
+
+        function DeepfakeDetector() {
+            const [loading, setLoading] = useState(false);
+            const [result, setResult] = useState(null);
+            const [error, setError] = useState(null);
+            const [selectedFile, setSelectedFile] = useState(null);
+            const [dragOver, setDragOver] = useState(false);
+            const fileInputRef = useRef(null);
+
+            const handleDragOver = (e) => {
+                e.preventDefault();
+                setDragOver(true);
+            };
+
+            const handleDragLeave = (e) => {
+                e.preventDefault();
+                setDragOver(false);
+            };
+
+            const handleDrop = (e) => {
+                e.preventDefault();
+                setDragOver(false);
+                if (e.dataTransfer.files[0]) {
+                    setSelectedFile(e.dataTransfer.files[0]);
+                    setError(null);
+                }
+            };
+
+            const handleFileSelect = (e) => {
+                if (e.target.files[0]) {
+                    setSelectedFile(e.target.files[0]);
+                    setError(null);
+                }
+            };
+
+            const handleAnalyze = async () => {
+                if (!selectedFile) {
+                    setError('Please select an audio file');
+                    return;
+                }
+
+                setLoading(true);
+                setError(null);
+
+                try {
+                    const formData = new FormData();
+                    formData.append('audio', selectedFile);
+
+                    const response = await fetch('/api/predict', {
+                        method: 'POST',
+                        body: formData,
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        setResult({
+                            filename: data.filename,
+                            prediction: data.prediction,
+                        });
+                        setSelectedFile(null);
+                        fileInputRef.current.value = '';
+                    } else {
+                        setError(data.error || 'Prediction failed');
+                    }
+                } catch (err) {
+                    setError('Connection error: ' + err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="container">
+                    <div className="header">
+                        <h1>🎵 Deepfake Audio Detector</h1>
+                        <p>AI-powered detection of synthetic and deepfake audio</p>
+                    </div>
+
+                    <div className="card">
+                        <div
+                            className={`upload-area ${dragOver ? 'dragover' : ''}`}
+                            onDragOver={handleDragOver}
+                            onDragLeave={handleDragLeave}
+                            onDrop={handleDrop}
+                            onClick={() => fileInputRef.current?.click()}
+                        >
+                            <div className="upload-icon">📤</div>
+                            <div>
+                                <strong>Drop your audio file here or click to select</strong>
+                            </div>
+                            <small style={{ color: '#888', marginTop: '10px', display: 'block' }}>
+                                Supports: WAV, MP3, FLAC, OGG (Max 50MB)
+                            </small>
+                        </div>
+
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".wav,.mp3,.flac,.ogg,.m4a"
+                            onChange={handleFileSelect}
+                            style={{ display: 'none' }}
+                        />
+
+                        {selectedFile && (
+                            <div style={{ marginTop: '15px', padding: '10px', background: 'rgba(0, 212, 255, 0.1)', borderRadius: '6px' }}>
+                                <strong>📁 {selectedFile.name}</strong>
+                            </div>
+                        )}
+
+                        <button
+                            className="button"
+                            onClick={handleAnalyze}
+                            disabled={!selectedFile || loading}
+                        >
+                            {loading ? 'Analyzing...' : 'Analyze Audio'}
+                        </button>
+
+                        {loading && <div className="spinner"></div>}
+
+                        {error && (
+                            <div className="error">
+                                ❌ {error}
+                            </div>
+                        )}
+
+                        {result && (
+                            <div className="result-item" style={{ borderLeftColor: result.prediction.is_fake ? '#ff4444' : '#44ff44' }}>
+                                <div className="result-label" style={{ color: result.prediction.is_fake ? '#ff4444' : '#44ff44' }}>
+                                    {result.prediction.is_fake ? '🚨 DEEPFAKE DETECTED' : '✅ AUTHENTIC AUDIO'}
+                                </div>
+                                <p style={{ marginBottom: '10px', color: '#b0b0b0' }}>
+                                    File: <strong>{result.filename}</strong>
+                                </p>
+                                <div className="confidence-bar">
+                                    <div className="confidence-fill" style={{ width: `${result.prediction.confidence * 100}%` }}></div>
+                                </div>
+                                <p style={{ color: '#b0b0b0', fontSize: '0.9rem' }}>
+                                    Confidence: <strong>{(result.prediction.confidence * 100).toFixed(2)}%</strong>
+                                </p>
+                                <div style={{ marginTop: '15px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.9rem' }}>
+                                    <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '10px', borderRadius: '4px' }}>
+                                        <div style={{ color: '#b0b0b0' }}>Real Score</div>
+                                        <div style={{ color: '#44ff44', fontWeight: 'bold' }}>
+                                            {(result.prediction.real_score * 100).toFixed(2)}%
+                                        </div>
+                                    </div>
+                                    <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '10px', borderRadius: '4px' }}>
+                                        <div style={{ color: '#b0b0b0' }}>Fake Score</div>
+                                        <div style={{ color: '#ff4444', fontWeight: 'bold' }}>
+                                            {(result.prediction.fake_score * 100).toFixed(2)}%
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ textAlign: 'center', color: '#666', fontSize: '0.85rem', marginTop: '30px' }}>
+                        <p>🔐 Your audio files are processed locally and not stored on servers</p>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<DeepfakeDetector />);
+    </script>
+</body>
+</html>
